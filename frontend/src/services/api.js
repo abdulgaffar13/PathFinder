@@ -3,8 +3,24 @@
  * Uses session cookies (`credentials: "include"`) and never persists tokens in localStorage.
  */
 
-const RAW_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
-export const API_BASE_URL = RAW_BASE.replace(/\/+$/, "");
+function normalizeApiBaseUrl(rawValue) {
+  let cleaned = String(rawValue ?? "")
+    .trim()
+    .replace(/^['"]+|['"]+$/g, "")
+    .trim();
+  if (!cleaned) return "";
+
+  if (!/^https?:\/\//i.test(cleaned) && !cleaned.startsWith("/")) {
+    const scheme = /^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(cleaned)
+      ? "http://"
+      : "https://";
+    cleaned = `${scheme}${cleaned}`;
+  }
+
+  return cleaned.replace(/\/+$/, "").replace(/\/api$/i, "");
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 export class ApiError extends Error {
   constructor(message, status = 0, fieldErrors = {}, data = null) {
@@ -81,9 +97,12 @@ export async function apiRequest(path, options = {}) {
   }
 
   if (!response.ok) {
+    const fallbackMessage =
+      response.status === 405
+        ? "Request failed with status 405. The request hit a static frontend server instead of the Python backend. Set VITE_API_BASE_URL to your backend URL (e.g. https://<your-backend>.onrender.com) and redeploy, or run via the Vite proxy."
+        : `Request failed with status ${response.status}.`;
     const message =
-      (parsed && (parsed.error || parsed.message)) ||
-      `Request failed with status ${response.status}.`;
+      (parsed && (parsed.error || parsed.message)) || fallbackMessage;
     const fieldErrors = (parsed && parsed.field_errors) || {};
 
     if (response.status === 401 && !suppressAuthEvent) {

@@ -934,6 +934,45 @@ class TestTravelPlannerBackend(unittest.TestCase):
         self.assertEqual(vr_break["price_status"], "verified")
         self.assertTrue(vr_break["included"])
 
+    def test_28_production_cookie_samesite_and_cors_normalization(self) -> None:
+        import os
+        from unittest.mock import patch
+        from config import Settings
+        from security import build_clear_cookie, build_session_cookie
+
+        cookie_cross = build_session_cookie("travel_session", "tok123", 3600, secure=False, same_site="None")
+        self.assertIn("SameSite=None", cookie_cross)
+        self.assertIn("Secure", cookie_cross)
+        self.assertIn("HttpOnly", cookie_cross)
+
+        clear_cross = build_clear_cookie("travel_session", secure=False, same_site="None")
+        self.assertIn("Max-Age=0", clear_cross)
+        self.assertIn("SameSite=None", clear_cross)
+        self.assertIn("Secure", clear_cross)
+
+        cookie_local = build_session_cookie("travel_session", "tok123", 3600, secure=False, same_site="Lax")
+        self.assertIn("SameSite=Lax", cookie_local)
+        self.assertNotIn("Secure", cookie_local)
+
+        with patch.dict(
+            os.environ,
+            {
+                "RENDER": "true",
+                "CORS_ALLOWED_ORIGINS": "https://pathfinder.vercel.app/, http://localhost:5173/",
+                "COOKIE_SECURE": "true",
+            },
+            clear=False,
+        ):
+            os.environ.pop("HOST", None)
+            os.environ.pop("COOKIE_SAMESITE", None)
+            prod_settings = Settings()
+            self.assertEqual(prod_settings.host, "0.0.0.0")
+            self.assertEqual(prod_settings.cookie_samesite, "None")
+            self.assertEqual(
+                prod_settings.cors_allowed_origins,
+                ["https://pathfinder.vercel.app", "http://localhost:5173"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

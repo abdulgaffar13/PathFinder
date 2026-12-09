@@ -62,29 +62,53 @@ def constant_time_compare(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
 
 
+def _normalize_same_site(same_site: str | None) -> str:
+    raw = (same_site or "Lax").strip().lower()
+    if raw == "none":
+        return "None"
+    if raw == "strict":
+        return "Strict"
+    return "Lax"
+
+
 def build_session_cookie(
     name: str,
     value: str,
     max_age_seconds: int,
     secure: bool = False,
+    same_site: str = "Lax",
 ) -> str:
-    """Build an HttpOnly SameSite=Lax cookie string."""
+    """Build an HttpOnly session cookie string with configurable SameSite attribute."""
+    normalized_same_site = _normalize_same_site(same_site)
+    effective_secure = bool(secure) or normalized_same_site == "None"
     parts = [
         f"{name}={value}",
         "Path=/",
         f"Max-Age={max_age_seconds}",
         "HttpOnly",
-        "SameSite=Lax",
+        f"SameSite={normalized_same_site}",
     ]
-    if secure:
+    if effective_secure:
         parts.append("Secure")
     return "; ".join(parts)
 
 
-def build_clear_cookie(name: str, secure: bool = False) -> str:
+def build_clear_cookie(
+    name: str,
+    secure: bool = False,
+    same_site: str = "Lax",
+) -> str:
     """Build a Set-Cookie header value that immediately expires the session cookie."""
-    parts = [f"{name}=", "Path=/", "Max-Age=0", "HttpOnly", "SameSite=Lax"]
-    if secure:
+    normalized_same_site = _normalize_same_site(same_site)
+    effective_secure = bool(secure) or normalized_same_site == "None"
+    parts = [
+        f"{name}=",
+        "Path=/",
+        "Max-Age=0",
+        "HttpOnly",
+        f"SameSite={normalized_same_site}",
+    ]
+    if effective_secure:
         parts.append("Secure")
     return "; ".join(parts)
 

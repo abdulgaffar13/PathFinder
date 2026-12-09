@@ -37,15 +37,35 @@ def _resolve_path(raw: str | None, default_rel: str) -> Path:
     return target.resolve()
 
 
+def _default_host() -> str:
+    explicit = os.getenv("HOST", "").strip()
+    if explicit:
+        return explicit
+    if any(os.getenv(k) for k in ("RENDER", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME", "DYNO")):
+        return "0.0.0.0"
+    return "127.0.0.1"
+
+
+def _normalize_samesite(raw: str | None, cookie_secure: bool) -> str:
+    val = (raw or "").strip().lower()
+    if not val:
+        return "None" if cookie_secure else "Lax"
+    if val == "none":
+        return "None"
+    if val == "strict":
+        return "Strict"
+    return "Lax"
+
+
 @dataclass(frozen=True)
 class Settings:
     """Immutable application settings loaded from environment variables."""
 
-    host: str = field(default_factory=lambda: os.getenv("HOST", "127.0.0.1"))
+    host: str = field(default_factory=_default_host)
     port: int = field(default_factory=lambda: _parse_int(os.getenv("PORT"), 8000))
     cors_allowed_origins: List[str] = field(
         default_factory=lambda: [
-            o.strip()
+            o.strip().rstrip("/")
             for o in os.getenv(
                 "CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173"
             ).split(",")
@@ -74,6 +94,12 @@ class Settings:
     )
     cookie_secure: bool = field(
         default_factory=lambda: _parse_bool(os.getenv("COOKIE_SECURE"), False)
+    )
+    cookie_samesite: str = field(
+        default_factory=lambda: _normalize_samesite(
+            os.getenv("COOKIE_SAMESITE"),
+            _parse_bool(os.getenv("COOKIE_SECURE"), False),
+        )
     )
     rate_limit_requests: int = field(
         default_factory=lambda: _parse_int(os.getenv("RATE_LIMIT_REQUESTS"), 120)

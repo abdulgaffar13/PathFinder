@@ -27,7 +27,7 @@ export const authService = {
   getCurrentUser() {
     return apiRequest("/api/auth/me", {
       method: "GET",
-      timeoutMs: 8000,
+      timeoutMs: 25000,
       suppressAuthEvent: true,
     });
   },
@@ -35,7 +35,7 @@ export const authService = {
   checkHealth() {
     return apiRequest("/api/health", {
       method: "GET",
-      timeoutMs: 5000,
+      timeoutMs: 25000,
       suppressAuthEvent: true,
     });
   },

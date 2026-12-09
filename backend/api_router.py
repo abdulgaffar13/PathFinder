@@ -231,6 +231,7 @@ class APIRouter:
                 res["session"]["session_token"],
                 res["session"]["max_age_seconds"],
                 secure=self.ctx.settings.cookie_secure,
+                same_site=self.ctx.settings.cookie_samesite,
             )
             return HTTPResponse(201, {"success": True, **res}, headers={"Set-Cookie": cookie})
 
@@ -241,13 +242,16 @@ class APIRouter:
                 res["session"]["session_token"],
                 res["session"]["max_age_seconds"],
                 secure=self.ctx.settings.cookie_secure,
+                same_site=self.ctx.settings.cookie_samesite,
             )
             return HTTPResponse(200, {"success": True, **res}, headers={"Set-Cookie": cookie})
 
         if method == "POST" and path == "/api/auth/logout":
             self.ctx.auth_service.logout(token)
             clear_cookie = build_clear_cookie(
-                self.ctx.settings.session_cookie_name, secure=self.ctx.settings.cookie_secure
+                self.ctx.settings.session_cookie_name,
+                secure=self.ctx.settings.cookie_secure,
+                same_site=self.ctx.settings.cookie_samesite,
             )
             return HTTPResponse(
                 200,
