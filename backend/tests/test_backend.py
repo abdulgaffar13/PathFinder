@@ -973,6 +973,117 @@ class TestTravelPlannerBackend(unittest.TestCase):
                 ["https://pathfinder.vercel.app", "http://localhost:5173"],
             )
 
+    def test_29_auth_email_case_in_place_sync_and_pg_adapter(self) -> None:
+        from database import SCHEMA_PATH, _sqlite_schema_to_postgres, _translate_qmark_to_percent
+        from validators import validate_email
+
+        # 1. Email validation & normalization (including whitespace, mixed case, and apostrophe)
+        self.assertEqual(validate_email("  O'Connor.Test+1@Example.COM "), "o'connor.test+1@example.com")
+
+        # 2. Clear login errors & case-insensitive sign-in
+        unknown = self._call(
+            "POST",
+            "/api/auth/login",
+            {"email": "missing.user@example.com", "password": "StrongPass!123"},
+        )
+        self.assertEqual(unknown.status_code, 401)
+        self.assertIn("No account found", unknown.body["error"])
+
+        token, _ = self._register_user("MixedCase.User@Example.COM", "Mixed Case")
+        wrong_pw = self._call(
+            "POST",
+            "/api/auth/login",
+            {"email": "mixedcase.user@example.com", "password": "WrongPassword!1"},
+        )
+        self.assertEqual(wrong_pw.status_code, 401)
+        self.assertIn("Incorrect password", wrong_pw.body["error"])
+
+        ok_login = self._call(
+            "POST",
+            "/api/auth/login",
+            {"email": "  MIXEDCASE.USER@example.com ", "password": "StrongPass!123"},
+        )
+        self.assertEqual(ok_login.status_code, 200)
+        bearer_token = ok_login.body["session"]["session_token"]
+
+        # 3. Core plan save + sync_in_place enriches v1 without creating v2
+        core_res = self._call(
+            "POST",
+            "/api/travel/generate/core",
+            {
+                "starting_location": "Delhi",
+                "destination": "Jaipur",
+                "start_date": "2027-04-10",
+                "end_date": "2027-04-12",
+                "budget": 20000,
+                "travelers": 2,
+                "save_plan": True,
+                "trip_title": "Sync Test Trip",
+            },
+            token=bearer_token,
+        )
+        self.assertEqual(core_res.status_code, 200, core_res.body)
+        core_plan = core_res.body["data"]
+        trip_id = core_plan["saved_trip_id"]
+
+        enriched_plan = {
+            **core_plan,
+            "transportation": {
+                "options": [
+                    {
+                        "mode": "train",
+                        "provider": "Indian Railways",
+                        "departure_location": "Delhi",
+                        "arrival_location": "Jaipur",
+                        "estimated_price_inr": 900,
+                        "availability_status": "estimated",
+                    }
+                ]
+            },
+            "accommodation": {
+                "recommendations": [
+                    {
+                        "name": "Pink City Heritage Stay",
+                        "category": "standard",
+                        "price_per_night_inr": 2500,
+                    }
+                ]
+            },
+        }
+        sync_res = self._call(
+            "PUT",
+            f"/api/trips/{trip_id}",
+            {
+                "preferences": core_plan["preferences"],
+                "plan": enriched_plan,
+                "sync_in_place": True,
+            },
+            token=bearer_token,
+        )
+        self.assertEqual(sync_res.status_code, 200, sync_res.body)
+        self.assertEqual(sync_res.body["trip"]["current_version_number"], 1)
+        self.assertEqual(len(sync_res.body["normalized_details"]["transportations"]), 1)
+        self.assertEqual(len(sync_res.body["normalized_details"]["accommodations"]), 1)
+
+        versions_res = self._call("GET", f"/api/trips/{trip_id}/versions", token=bearer_token)
+        self.assertEqual(versions_res.status_code, 200)
+        self.assertEqual(len(versions_res.body["versions"]), 1)
+
+        # 4. Health reports database_backend & PostgreSQL SQL adapter translates cleanly
+        health = self._call("GET", "/api/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.body["database_backend"], "sqlite")
+
+        self.assertEqual(
+            _translate_qmark_to_percent("SELECT * FROM Users WHERE email = ? AND note = '?'"),
+            "SELECT * FROM Users WHERE email = %s AND note = '?'",
+        )
+        pg_stmts = _sqlite_schema_to_postgres(SCHEMA_PATH.read_text(encoding="utf-8"))
+        self.assertTrue(any("CREATE TABLE IF NOT EXISTS Users" in s for s in pg_stmts))
+        self.assertFalse(any("PRAGMA" in s.upper() for s in pg_stmts))
+        self.assertFalse(any("COLLATE NOCASE" in s.upper() for s in pg_stmts))
+        self.assertTrue(any("idx_users_email_lower" in s for s in pg_stmts))
+
 
 if __name__ == "__main__":
     unittest.main()

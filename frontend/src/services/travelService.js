@@ -14,7 +14,7 @@ export const travelService = {
     return apiRequest("/api/travel/generate/core", {
       method: "POST",
       body: preferences,
-      timeoutMs: 45000,
+      timeoutMs: 90000,
       signal: opts.signal,
     });
   },
@@ -47,7 +47,7 @@ export const travelService = {
     return apiRequest("/api/travel/transport", {
       method: "POST",
       body: preferences,
-      timeoutMs: 25000,
+      timeoutMs: 45000,
       signal: opts.signal,
     });
   },
@@ -56,7 +56,7 @@ export const travelService = {
     return apiRequest("/api/travel/hotels", {
       method: "POST",
       body: preferences,
-      timeoutMs: 25000,
+      timeoutMs: 45000,
       signal: opts.signal,
     });
   },
@@ -65,7 +65,7 @@ export const travelService = {
     return apiRequest("/api/travel/route-exploration", {
       method: "POST",
       body: preferences,
-      timeoutMs: 25000,
+      timeoutMs: 45000,
       signal: opts.signal,
     });
   },
@@ -74,7 +74,7 @@ export const travelService = {
     return apiRequest("/api/travel/events", {
       method: "POST",
       body: preferences,
-      timeoutMs: 20000,
+      timeoutMs: 40000,
       signal: opts.signal,
     });
   },
@@ -83,7 +83,7 @@ export const travelService = {
     return apiRequest("/api/travel/weather", {
       method: "POST",
       body: preferences,
-      timeoutMs: 20000,
+      timeoutMs: 40000,
       signal: opts.signal,
     });
   },
@@ -92,7 +92,7 @@ export const travelService = {
     return apiRequest("/api/travel/news", {
       method: "POST",
       body: preferences,
-      timeoutMs: 20000,
+      timeoutMs: 40000,
       signal: opts.signal,
     });
   },
@@ -101,7 +101,7 @@ export const travelService = {
     return apiRequest("/api/travel/rentals", {
       method: "POST",
       body: preferences,
-      timeoutMs: 20000,
+      timeoutMs: 40000,
       signal: opts.signal,
     });
   },

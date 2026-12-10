@@ -6,7 +6,9 @@ import re
 from datetime import date, datetime
 from typing import Any
 
-EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+EMAIL_REGEX = re.compile(
+    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$"
+)
 
 
 class ValidationError(Exception):
@@ -40,7 +42,14 @@ def validate_email(email: Any) -> str:
     if not isinstance(email, str) or not email.strip():
         raise ValidationError("Email address is required.", {"email": "Email is required."})
     cleaned = email.strip().lower()
-    if len(cleaned) > 254 or not EMAIL_REGEX.match(cleaned):
+    local_part = cleaned.split("@", 1)[0] if "@" in cleaned else ""
+    if (
+        len(cleaned) > 254
+        or not EMAIL_REGEX.match(cleaned)
+        or ".." in local_part
+        or local_part.startswith(".")
+        or local_part.endswith(".")
+    ):
         raise ValidationError(
             "Invalid email address format.", {"email": "Please provide a valid email address."}
         )

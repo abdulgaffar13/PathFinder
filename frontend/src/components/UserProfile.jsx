@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Save, UserCircle } from "lucide-react";
 import ErrorMessage from "./ErrorMessage";
 
@@ -18,6 +18,20 @@ export default function UserProfile({ profileData, onSave, saving = false, error
     interestsText: (prefs.interests || []).join(", "),
   });
   const [savedBanner, setSavedBanner] = useState(false);
+
+  useEffect(() => {
+    setForm({
+      full_name: user.full_name || "",
+      home_city: user.home_city || "",
+      preferred_currency: user.preferred_currency || "INR",
+      preferred_travel_style: prefs.preferred_travel_style || "balanced",
+      preferred_accommodation: prefs.preferred_accommodation || "standard",
+      preferred_transport: prefs.preferred_transport || "train",
+      dietary_preferences: prefs.dietary_preferences || "",
+      accessibility_needs: prefs.accessibility_needs || "",
+      interestsText: (prefs.interests || []).join(", "),
+    });
+  }, [profileData]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

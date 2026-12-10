@@ -4,6 +4,7 @@ bcrypt>=4.1.0
 python-dotenv>=1.0.0
 requests>=2.31.0
 numpy>=1.26.0
+psycopg[binary]>=3.2.0
 # Optional local embedding backend (recommended if running embeddings locally offline):
 # sentence-transformers>=3.0.0
 # Optional official Groq SDK (groq_client.py uses requests directly and works with or without this):

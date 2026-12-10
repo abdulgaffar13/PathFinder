@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -52,7 +51,7 @@ class AuthService:
         """Validate fields, hash password with bcrypt, persist user + preferences, and start session."""
         cleaned = validate_registration_payload(payload)
         existing = self.db.fetch_one(
-            "SELECT user_id FROM Users WHERE email = ?", (cleaned["email"],)
+            "SELECT user_id FROM Users WHERE LOWER(email) = LOWER(?)", (cleaned["email"],)
         )
         if existing is not None:
             raise ConflictError("An account with this email address already exists.")
@@ -84,7 +83,7 @@ class AuthService:
                     """,
                     (pref_id, user_id, now_iso),
                 )
-        except sqlite3.IntegrityError as exc:
+        except self.db.integrity_errors as exc:
             raise ConflictError("An account with this email address already exists.") from exc
 
         session_info = self.session_manager.create_session(
@@ -100,13 +99,17 @@ class AuthService:
         """Verify email/password and issue a fresh session token (session fixation safe)."""
         cleaned = validate_login_payload(payload)
         user_row = self.db.fetch_one(
-            "SELECT * FROM Users WHERE email = ?", (cleaned["email"],)
+            "SELECT * FROM Users WHERE LOWER(email) = LOWER(?)", (cleaned["email"],)
         )
-        if user_row is None or not user_row.get("is_active"):
-            raise AuthenticationError("Invalid email or password.")
+        if user_row is None:
+            raise AuthenticationError(
+                "No account found with this email address. Please create an account first."
+            )
+        if not user_row.get("is_active"):
+            raise AuthenticationError("This account is inactive.")
 
         if not verify_password(cleaned["password"], user_row["password_hash"]):
-            raise AuthenticationError("Invalid email or password.")
+            raise AuthenticationError("Incorrect password. Please try again.")
 
         # Always generate a fresh session identifier on login to defeat session fixation.
         session_info = self.session_manager.create_session(

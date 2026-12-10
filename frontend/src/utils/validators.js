@@ -2,11 +2,22 @@
  * Client-side validation helpers aligned with backend/validators.py rules.
  */
 
-const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+const EMAIL_REGEX =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 
 export function validateEmail(email) {
   if (!email || !email.trim()) return "Email address is required.";
-  if (!EMAIL_REGEX.test(email.trim())) return "Please enter a valid email address.";
+  const cleaned = email.trim().toLowerCase();
+  const localPart = cleaned.split("@")[0] || "";
+  if (
+    cleaned.length > 254 ||
+    !EMAIL_REGEX.test(cleaned) ||
+    localPart.includes("..") ||
+    localPart.startsWith(".") ||
+    localPart.endsWith(".")
+  ) {
+    return "Please enter a valid email address.";
+  }
   return "";
 }
 

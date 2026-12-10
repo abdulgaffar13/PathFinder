@@ -183,7 +183,7 @@ export default function TravelResults() {
       });
       const newId = res.trip?.trip_id;
       setSavedTripId(newId);
-      setGeneratedPlan({ ...generatedPlan, saved_trip_id: newId });
+      setGeneratedPlan((prev) => ({ ...(prev || generatedPlan), saved_trip_id: newId }));
     } catch (err) {
       setSaveError(err.message || "Could not save travel plan.");
     } finally {

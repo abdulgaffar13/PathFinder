@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { travelService } from "../services/travelService";
+import { tripService } from "../services/tripService";
 
 const TravelContext = createContext(null);
 
@@ -29,7 +30,7 @@ export const INITIAL_PREFERENCES = {
   event_interests: ["Cultural festivals", "Food festivals"],
   accessibility_needs: "",
   dietary_preferences: "",
-  save_plan: false,
+  save_plan: true,
   trip_title: "",
 };
 
@@ -55,6 +56,15 @@ export function TravelProvider({ children }) {
   const activeRunRef = useRef(0);
   const mountedRef = useRef(true);
   const controllersRef = useRef({});
+  const generatedPlanRef = useRef(null);
+
+  const updateGeneratedPlan = useCallback((updater) => {
+    setGeneratedPlan((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      generatedPlanRef.current = next;
+      return next;
+    });
+  }, []);
 
   const abortAllPhase2 = useCallback(() => {
     Object.values(controllersRef.current).forEach((ctrl) => {
@@ -94,12 +104,19 @@ export function TravelProvider({ children }) {
   const resetTravelState = useCallback(() => {
     activeRunRef.current += 1;
     abortAllPhase2();
+    generatedPlanRef.current = null;
     setGeneratedPlan(null);
     setAcceptedStopovers({});
     setGenerationError("");
     setSectionStatuses(INITIAL_SECTION_STATUSES);
     setSectionErrors({});
   }, [abortAllPhase2]);
+
+  useEffect(() => {
+    const handleLogout = () => resetTravelState();
+    window.addEventListener("auth:logout", handleLogout);
+    return () => window.removeEventListener("auth:logout", handleLogout);
+  }, [resetTravelState]);
 
   const fetchOptionalSection = useCallback(async (sectionKey, prefsPayload, runId) => {
     if (controllersRef.current[sectionKey]) {
@@ -147,7 +164,7 @@ export function TravelProvider({ children }) {
         throw new Error(`Received invalid response format for ${sectionKey}.`);
       }
 
-      setGeneratedPlan((prev) => {
+      updateGeneratedPlan((prev) => {
         if (!prev) return prev;
         if (sectionKey === "transport") {
           return {
@@ -200,12 +217,15 @@ export function TravelProvider({ children }) {
         [sectionKey]: err?.message || `Failed to load ${sectionKey}.`,
       }));
     }
-  }, []);
+  }, [updateGeneratedPlan]);
 
   const runPhase2Recommendations = useCallback(
-    (corePlan, rawPayload) => {
+    async (corePlan, rawPayload) => {
       abortAllPhase2();
       const runId = ++activeRunRef.current;
+      if (corePlan && !generatedPlanRef.current) {
+        generatedPlanRef.current = corePlan;
+      }
       const resolvedPrefs = {
         ...(rawPayload || {}),
         ...(corePlan?.preferences || {}),
@@ -218,9 +238,27 @@ export function TravelProvider({ children }) {
       );
       setSectionErrors({});
 
-      Promise.allSettled(
+      await Promise.allSettled(
         sections.map((key) => fetchOptionalSection(key, resolvedPrefs, runId))
       );
+
+      if (!mountedRef.current || activeRunRef.current !== runId) {
+        return;
+      }
+      const latestPlan = generatedPlanRef.current;
+      const savedTripId = latestPlan?.saved_trip_id;
+      if (savedTripId) {
+        try {
+          await tripService.updateTrip(savedTripId, {
+            preferences: latestPlan.preferences,
+            plan: latestPlan,
+            sync_in_place: true,
+            change_note: "Phase 2 agent enrichment completed",
+          });
+        } catch {
+          // Non-fatal: in-memory plan remains available on screen
+        }
+      }
     },
     [abortAllPhase2, fetchOptionalSection]
   );
@@ -244,7 +282,7 @@ export function TravelProvider({ children }) {
         preferences,
         setPreferences,
         generatedPlan,
-        setGeneratedPlan,
+        setGeneratedPlan: updateGeneratedPlan,
         acceptedStopovers,
         toggleStopover,
         generating,

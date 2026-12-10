@@ -37,7 +37,7 @@ export default function Login() {
     setSubmitting(true);
     setServerError("");
     try {
-      await login({ email: form.email.trim(), password: form.password });
+      await login({ email: form.email.trim().toLowerCase(), password: form.password });
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setServerError(err.message || "Invalid email or password.");

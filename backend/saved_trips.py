@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -54,9 +53,27 @@ class SavedTripsService:
             raise OwnershipError("You do not have permission to access this travel plan.")
         return row
 
+    _CHILD_TABLES = (
+        "Destinations",
+        "Itinerary_Details",
+        "Budget_Breakdown",
+        "Accommodation_Details",
+        "Transportation_Details",
+        "Vehicle_Rentals",
+        "Destination_Events",
+        "Travel_Alerts",
+    )
+
+    def _delete_normalized_details(self, conn: Any, trip_id: str, version_id: str) -> None:
+        for table in self._CHILD_TABLES:
+            conn.execute(
+                f"DELETE FROM {table} WHERE trip_id = ? AND version_id = ?",
+                (trip_id, version_id),
+            )
+
     def _insert_version_and_details(
         self,
-        conn: sqlite3.Connection,
+        conn: Any,
         trip_id: str,
         user_id: str,
         version_number: int,
@@ -84,6 +101,17 @@ class SavedTripsService:
                 now_iso,
             ),
         )
+        self._insert_normalized_details(conn, trip_id, version_id, preferences, plan_output)
+        return version_id
+
+    def _insert_normalized_details(
+        self,
+        conn: Any,
+        trip_id: str,
+        version_id: str,
+        preferences: dict[str, Any],
+        plan_output: dict[str, Any],
+    ) -> None:
 
         # 1. Destinations
         dest_section = plan_output.get("destinations") or {}
@@ -383,8 +411,6 @@ class SavedTripsService:
                     ),
                 )
 
-        return version_id
-
     def create_trip(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Save a new generated or user-provided travel plan with version 1."""
         if not isinstance(payload, dict):
@@ -584,18 +610,37 @@ class SavedTripsService:
             str(payload.get("destination_city") or new_plan.get("selected_destination") or normalized_prefs["destination"] or existing["destination_city"])
             .strip()
         )
+        sync_in_place = bool(payload.get("sync_in_place")) and current_ver_row is not None
         now_iso = _utc_now_iso()
 
         with self.db.transaction() as conn:
-            new_version_id = self._insert_version_and_details(
-                conn=conn,
-                trip_id=trip_id,
-                user_id=user_id,
-                version_number=next_version_number,
-                change_note=str(payload.get("change_note", f"Updated to version {next_version_number}")),
-                preferences=normalized_prefs,
-                plan_output=new_plan,
-            )
+            if sync_in_place:
+                new_version_id = current_ver_row["version_id"]
+                conn.execute(
+                    """
+                    UPDATE Plan_Versions
+                    SET preferences_json = ?, coordinator_output_json = ?
+                    WHERE version_id = ? AND trip_id = ?
+                    """,
+                    (
+                        json.dumps(normalized_prefs, ensure_ascii=False),
+                        json.dumps(new_plan, ensure_ascii=False),
+                        new_version_id,
+                        trip_id,
+                    ),
+                )
+                self._delete_normalized_details(conn, trip_id, new_version_id)
+                self._insert_normalized_details(conn, trip_id, new_version_id, normalized_prefs, new_plan)
+            else:
+                new_version_id = self._insert_version_and_details(
+                    conn=conn,
+                    trip_id=trip_id,
+                    user_id=user_id,
+                    version_number=next_version_number,
+                    change_note=str(payload.get("change_note", f"Updated to version {next_version_number}")),
+                    preferences=normalized_prefs,
+                    plan_output=new_plan,
+                )
             conn.execute(
                 """
                 UPDATE Travel_Plans
@@ -623,14 +668,15 @@ class SavedTripsService:
                     user_id,
                 ),
             )
-            self.history.record_event(
-                user_id=user_id,
-                trip_id=trip_id,
-                action="trip_updated",
-                summary=f"Updated trip '{title}' to version {next_version_number}",
-                metadata={"version_id": new_version_id, "version_number": next_version_number},
-                conn=conn,
-            )
+            if not sync_in_place:
+                self.history.record_event(
+                    user_id=user_id,
+                    trip_id=trip_id,
+                    action="trip_updated",
+                    summary=f"Updated trip '{title}' to version {next_version_number}",
+                    metadata={"version_id": new_version_id, "version_number": next_version_number},
+                    conn=conn,
+                )
 
         return self.get_trip(user_id, trip_id)
 

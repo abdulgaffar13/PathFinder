@@ -1,7 +1,38 @@
 /**
  * Centralized Fetch API client for communicating with the Python HTTP backend.
- * Uses session cookies (`credentials: "include"`) and never persists tokens in localStorage.
+ * Sends both session cookies (`credentials: "include"`) and Bearer token headers
+ * so authentication works seamlessly across both same-origin and cross-origin deployments.
  */
+
+const SESSION_TOKEN_KEY = "pathfinder_session_token";
+
+export function getSessionToken() {
+  try {
+    const token = window.localStorage.getItem(SESSION_TOKEN_KEY);
+    if (!token || token === "null" || token === "undefined") return "";
+    return token.trim();
+  } catch {
+    return "";
+  }
+}
+
+export function setSessionToken(token) {
+  try {
+    if (token && typeof token === "string" && token.trim()) {
+      window.localStorage.setItem(SESSION_TOKEN_KEY, token.trim());
+    }
+  } catch {
+    // Ignore storage quota/privacy-mode errors; cookie fallback remains active
+  }
+}
+
+export function clearSessionToken() {
+  try {
+    window.localStorage.removeItem(SESSION_TOKEN_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function normalizeApiBaseUrl(rawValue) {
   let cleaned = String(rawValue ?? "")
@@ -53,12 +84,14 @@ export async function apiRequest(path, options = {}) {
     }
   }
 
+  const token = getSessionToken();
   const fetchOptions = {
     method,
     credentials: "include",
     headers: {
       Accept: "application/json",
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
     signal: controller.signal,
@@ -97,15 +130,20 @@ export async function apiRequest(path, options = {}) {
   }
 
   if (!response.ok) {
-    const fallbackMessage =
-      response.status === 405
-        ? "Request failed with status 405. The request hit a static frontend server instead of the Python backend. Set VITE_API_BASE_URL to your backend URL (e.g. https://<your-backend>.onrender.com) and redeploy, or run via the Vite proxy."
-        : `Request failed with status ${response.status}.`;
+    let fallbackMessage = `Request failed with status ${response.status}.`;
+    if (response.status === 405) {
+      fallbackMessage =
+        "Request failed with status 405. The request hit a static frontend server instead of the Python backend. Set VITE_API_BASE_URL to your backend URL (e.g. https://<your-backend>.onrender.com) and redeploy, or run via the Vite proxy.";
+    } else if (response.status === 502 || response.status === 503 || response.status === 504) {
+      fallbackMessage =
+        "The backend server is waking up or temporarily unavailable. Please wait a few seconds and try again.";
+    }
     const message =
       (parsed && (parsed.error || parsed.message)) || fallbackMessage;
     const fieldErrors = (parsed && parsed.field_errors) || {};
 
     if (response.status === 401 && !suppressAuthEvent) {
+      clearSessionToken();
       window.dispatchEvent(new CustomEvent("auth:expired", { detail: { message } }));
     }
     throw new ApiError(message, response.status, fieldErrors, parsed);

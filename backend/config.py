@@ -65,11 +65,11 @@ class Settings:
     port: int = field(default_factory=lambda: _parse_int(os.getenv("PORT"), 8000))
     cors_allowed_origins: List[str] = field(
         default_factory=lambda: [
-            o.strip().rstrip("/")
+            o.strip().strip('"').strip("'").rstrip("/")
             for o in os.getenv(
                 "CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173"
             ).split(",")
-            if o.strip()
+            if o.strip().strip('"').strip("'")
         ]
     )
     max_request_bytes: int = field(
@@ -81,6 +81,9 @@ class Settings:
         default_factory=lambda: _resolve_path(
             os.getenv("DB_PATH"), "database/travel_planner.db"
         )
+    )
+    database_url: str = field(
+        default_factory=lambda: os.getenv("DATABASE_URL", "").strip()
     )
 
     secret_key: str = field(

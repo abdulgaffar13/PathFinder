@@ -46,7 +46,7 @@ You can deploy either via **Render Blueprint** (`render.yaml`) or manually as a 
   - `GROQ_MODEL` = `openai/gpt-oss-20b`
   - `CORS_ALLOWED_ORIGINS` = *(your Vercel URL once created)*
 
-> **Note on SQLite persistence (Render Free vs Paid):** Render Free Web Services use an ephemeral filesystem (SQLite resets on redeploy/restart). For permanent saved trips/users on Render, upgrade the service plan and attach a persistent disk mounted at `/var/data` with `DB_PATH=/var/data/travel_planner.db`.
+> **Database persistence (PostgreSQL vs SQLite):** `render.yaml` provisions a PostgreSQL database (`pathfinder-db`) and injects `DATABASE_URL` automatically so users, sessions, and saved trips persist across Render sleeps and redeploys. If deploying manually without Blueprint, attach a PostgreSQL database (Render Postgres, Neon, or Supabase) and set `DATABASE_URL`, or attach a paid persistent disk at `/var/data` with `DB_PATH=/var/data/travel_planner.db`. Local development without `DATABASE_URL` uses SQLite automatically.
 
 ---
 

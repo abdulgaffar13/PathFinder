@@ -354,7 +354,7 @@ export default function SavedTripDetails({
             rentals={activePlan?.vehicle_rentals}
             currency={currency}
             preferences={prefs}
-            tripId={trip.id}
+            tripId={trip.trip_id}
           />
         )}
       </ErrorBoundary>

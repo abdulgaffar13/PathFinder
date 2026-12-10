@@ -51,7 +51,7 @@ class ApplicationContext:
 
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
-        self.db = DatabaseManager(self.settings.db_path)
+        self.db = DatabaseManager(self.settings.db_path, database_url=self.settings.database_url)
         self.db.init_schema()
 
         self.session_manager = SessionManager(self.db, ttl_hours=self.settings.session_ttl_hours)
@@ -209,13 +209,25 @@ class APIRouter:
         client_ip: str,
         user_agent: str,
     ) -> HTTPResponse:
-        # Health
+        # Root & Health
+        if method == "GET" and path == "/":
+            return HTTPResponse(
+                200,
+                {
+                    "success": True,
+                    "service": "PATH FINDER Backend API",
+                    "status": "running",
+                    "health": "/api/health",
+                },
+            )
+
         if method == "GET" and path == "/api/health":
             return HTTPResponse(
                 200,
                 {
                     "success": True,
                     "status": "healthy",
+                    "database_backend": self.ctx.db.backend_name,
                     "groq_configured": self.ctx.groq_client.is_configured(),
                     "embeddings": self.ctx.rag_pipeline.embeddings.status,
                     "vector_store": self.ctx.rag_pipeline.vector_store.status,

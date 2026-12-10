@@ -52,7 +52,7 @@ export default function Register() {
     try {
       await register({
         full_name: form.full_name.trim(),
-        email: form.email.trim(),
+        email: form.email.trim().toLowerCase(),
         password: form.password,
         confirm_password: form.confirm_password,
       });

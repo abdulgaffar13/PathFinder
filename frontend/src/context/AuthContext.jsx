@@ -1,4 +1,5 @@
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
+import { clearSessionToken, setSessionToken } from "../services/api";
 import { authService } from "../services/authService";
 
 export const AuthContext = createContext(null);
@@ -23,8 +24,11 @@ export function AuthProvider({ children }) {
       if (!mountedRef.current) return;
       setUser(data.user || null);
       setSessionMessage("");
-    } catch {
+    } catch (err) {
       if (!mountedRef.current) return;
+      if (err?.status === 401) {
+        clearSessionToken();
+      }
       setUser(null);
     } finally {
       if (mountedRef.current) {
@@ -39,6 +43,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const handleExpired = (event) => {
+      clearSessionToken();
       if (!mountedRef.current) return;
       setUser(null);
       setSessionMessage(
@@ -51,6 +56,9 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (credentials) => {
     const data = await authService.login(credentials);
+    if (data?.session?.session_token) {
+      setSessionToken(data.session.session_token);
+    }
     if (mountedRef.current) {
       setUser(data.user);
       setSessionMessage("");
@@ -60,6 +68,9 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async (payload) => {
     const data = await authService.register(payload);
+    if (data?.session?.session_token) {
+      setSessionToken(data.session.session_token);
+    }
     if (mountedRef.current) {
       setUser(data.user);
       setSessionMessage("");
@@ -73,6 +84,8 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear client state even if backend session already expired
     } finally {
+      clearSessionToken();
+      window.dispatchEvent(new CustomEvent("auth:logout"));
       if (mountedRef.current) {
         setUser(null);
       }
